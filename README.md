@@ -41,8 +41,8 @@ npm run dev
 ## Test
 
 ```bash
-npm run verify
-npm run test:coverage
+pnpm run verify
+pnpm run test:coverage
 ```
 
 Reports are written to:

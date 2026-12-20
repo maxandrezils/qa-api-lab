@@ -1,0 +1,37 @@
+# Copilot Instructions
+
+TypeScript (ESM, run via `tsx`) Fastify REST + Mercurius GraphQL catalog API, tested with Vitest. It calls a payment service that is mocked by WireMock.
+
+## Commands
+
+```bash
+npm install
+docker compose up -d wiremock   # payment mock on :8080 (needed for `npm run dev`, CI, and the Docker stack; unit tests start their own mock)
+npm run dev                     # tsx watch src/server.ts, port 3000
+npm run check                   # tsc --noEmit (the only "lint"/type gate)
+npm test                        # vitest run + JUnit at artifacts/test-results.xml
+npm run test:coverage           # vitest run --coverage (what CI runs)
+npm run report                  # generates artifacts/api-coverage.{json,html}
+npm run verify                  # check + test + report
+
+npx vitest run test/app.test.ts -t "returns healthy service metadata"   # single test
+```
+
+CI (`.github/workflows/api-tests.yml`): `npm ci`, start wiremock, `check`, `test:coverage`, `report`.
+
+## Architecture
+
+- `src/app.ts` — everything lives in `buildApp(options)`: REST routes, a `/v1/*` preHandler rate limiter, order validation, idempotency, payment call, and the inline GraphQL schema/resolvers. State (products, orders, idempotency store, rate windows) is in-memory and per-`buildApp` instance, so each test app starts clean.
+- `src/server.ts` — thin entrypoint; reads `PORT` and `PAYMENT_URL` env (`RATE_LIMIT_MAX` is read inside `buildApp`).
+- `test/app.test.ts` — uses `app.inject()` against `buildApp` with a local `node:http` payment mock on port 18080 (injected via `paymentUrl`, `rateLimitMax`). It does not use WireMock.
+- `openapi/catalog.yaml` — the API contract; a test reads it as text and asserts against it.
+- `wiremock/mappings/` — WireMock stubs for `/payments/authorize`, used by docker-compose.
+- `scripts/generate-api-coverage.ts` — the operation list is **hardcoded** (all `covered: true`) and only checks that each `operationId` exists in the OpenAPI file. When adding or renaming an endpoint, update both `openapi/catalog.yaml` and this list.
+
+## Conventions
+
+- Request validation is hand-written (`validateCreateOrder`), not AJV/Fastify schemas. Errors use the shape `{ error: "CODE", message, details? }` with codes like `VALIDATION_ERROR`, `UNAUTHORIZED`, `NOT_FOUND`, `RATE_LIMITED`, `IDEMPOTENCY_CONFLICT`.
+- `POST /v1/orders` check order matters: auth (`Bearer customer-token` / `Bearer admin-token`) → `Idempotency-Key` required → body validation → idempotency replay/conflict (compares serialized body) → product lookup → payment. Payment failure, timeout (2s), or a non-authorized response becomes status `declined` (HTTP 422); authorized is 201.
+- Rate limit keys on `x-forwarded-for` or the request IP, and applies only to `/v1/` paths (not `/health` or GraphQL).
+- Imports in TS use the `.js` extension (e.g. `../src/app.js`).
+- Tests generate data with `@faker-js/faker` and cover security-negative cases (auth, malformed input, replay, conflict, rate limit) in addition to happy paths.
