@@ -1,285 +1,285 @@
 openapi: 3.1.0
 info:
-  title: Catalog API
-  version: 1.0.0
-  description: REST catalog API with order creation backed by a payment authorization dependency.
-  license:
-    name: UNLICENSED
+    title: Catalog API
+    version: 1.0.0
+    description: REST catalog API with order creation backed by a payment authorization dependency.
+    license:
+        name: UNLICENSED
 servers:
-  - url: http://localhost:3000
-    description: Local development server
+    - url: http://localhost:3000
+      description: Local development server
 tags:
-  - name: System
-  - name: Products
-  - name: Orders
+    - name: System
+    - name: Products
+    - name: Orders
 paths:
-  /health:
-    get:
-      operationId: getHealth
-      summary: Service health check
-      description: Returns static service metadata and indicates the process is accepting requests.
-      tags: [System]
-      responses:
-        "200":
-          description: Service is healthy
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Health"
-  /v1/products:
-    get:
-      operationId: listProducts
-      summary: List catalog products
-      description: Lists all products, optionally filtered by category (case-insensitive).
-      tags: [Products]
-      parameters:
-        - name: category
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Product list
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductList"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-  /v1/products/{id}:
-    get:
-      operationId: getProduct
-      summary: Get a product by id
-      description: Looks up a single product in the catalog.
-      tags: [Products]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: Product
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ProductEnvelope"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-  /v1/orders:
-    post:
-      operationId: createOrder
-      summary: Create an order
-      description: >
-        Validates an order request, authorizes payment through the payment dependency, and returns
-        the order. Repeating the same Idempotency-Key and payload replays the original response.
-      tags: [Orders]
-      parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
-        - name: Authorization
-          in: header
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateOrder"
-            example:
-              productId: prd-100
-              quantity: 2
-              customerId: cust-demo
-      responses:
-        "201":
-          description: Order created and payment authorized
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrderEnvelope"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          description: Payment declined; order recorded with status declined
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OrderEnvelope"
-        "429":
-          $ref: "#/components/responses/RateLimited"
+    /health:
+        get:
+            operationId: getHealth
+            summary: Service health check
+            description: Returns static service metadata and indicates the process is accepting requests.
+            tags: [System]
+            responses:
+                "200":
+                    description: Service is healthy
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Health"
+    /v1/products:
+        get:
+            operationId: listProducts
+            summary: List catalog products
+            description: Lists all products, optionally filtered by category (case-insensitive).
+            tags: [Products]
+            parameters:
+                - name: category
+                  in: query
+                  required: false
+                  schema:
+                      type: string
+            responses:
+                "200":
+                    description: Product list
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ProductList"
+                "429":
+                    $ref: "#/components/responses/RateLimited"
+    /v1/products/{id}:
+        get:
+            operationId: getProduct
+            summary: Get a product by id
+            description: Looks up a single product in the catalog.
+            tags: [Products]
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+            responses:
+                "200":
+                    description: Product
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ProductEnvelope"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "429":
+                    $ref: "#/components/responses/RateLimited"
+    /v1/orders:
+        post:
+            operationId: createOrder
+            summary: Create an order
+            description: >
+                Validates an order request, authorizes payment through the payment dependency, and returns
+                the order. Repeating the same Idempotency-Key and payload replays the original response.
+            tags: [Orders]
+            parameters:
+                - name: Idempotency-Key
+                  in: header
+                  required: true
+                  schema:
+                      type: string
+                - name: Authorization
+                  in: header
+                  required: true
+                  schema:
+                      type: string
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateOrder"
+                        example:
+                            productId: prd-100
+                            quantity: 2
+                            customerId: cust-demo
+            responses:
+                "201":
+                    description: Order created and payment authorized
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/OrderEnvelope"
+                "400":
+                    $ref: "#/components/responses/BadRequest"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    $ref: "#/components/responses/NotFound"
+                "409":
+                    $ref: "#/components/responses/Conflict"
+                "422":
+                    description: Payment declined; order recorded with status declined
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/OrderEnvelope"
+                "429":
+                    $ref: "#/components/responses/RateLimited"
 components:
-  responses:
-    BadRequest:
-      description: Missing idempotency key or invalid request body
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    Unauthorized:
-      description: Missing or invalid bearer token
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    NotFound:
-      description: Product not found
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    Conflict:
-      description: Idempotency key reused with a different payload
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/Error"
-    RateLimited:
-      description: Per-client rate limit exceeded
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/RateLimitedError"
-  schemas:
-    CreateOrder:
-      type: object
-      additionalProperties: false
-      required: [productId, quantity, customerId]
-      properties:
-        productId:
-          type: string
-          minLength: 1
-          maxLength: 64
-        quantity:
-          type: integer
-          minimum: 1
-          maximum: 10
-        customerId:
-          type: string
-          pattern: "^cust-[A-Za-z0-9-]+$"
-          maxLength: 64
-    Health:
-      type: object
-      additionalProperties: false
-      required: [status, service]
-      properties:
-        status:
-          type: string
-          const: ok
-        service:
-          type: string
-          const: catalog
-    Product:
-      type: object
-      additionalProperties: false
-      required: [id, name, category, price, inStock]
-      properties:
-        id:
-          type: string
-          pattern: "^prd-[A-Za-z0-9-]+$"
-        name:
-          type: string
-          minLength: 1
-        category:
-          type: string
-          minLength: 1
-        price:
-          type: number
-          exclusiveMinimum: 0
-        inStock:
-          type: integer
-          minimum: 0
-    ProductList:
-      type: object
-      additionalProperties: false
-      required: [data]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: "#/components/schemas/Product"
-    ProductEnvelope:
-      type: object
-      additionalProperties: false
-      required: [data]
-      properties:
-        data:
-          $ref: "#/components/schemas/Product"
-    Order:
-      type: object
-      additionalProperties: false
-      required: [id, productId, quantity, customerId, status]
-      properties:
-        id:
-          type: string
-          pattern: "^ord-[A-Za-z0-9-]+$"
-        productId:
-          type: string
-        quantity:
-          type: integer
-          minimum: 1
-          maximum: 10
-        customerId:
-          type: string
-        status:
-          type: string
-          enum: [authorized, declined]
-    OrderEnvelope:
-      type: object
-      additionalProperties: false
-      required: [data]
-      properties:
-        data:
-          $ref: "#/components/schemas/Order"
-    ErrorDetail:
-      type: object
-      additionalProperties: false
-      required: [path, message]
-      properties:
-        path:
-          type: string
-        message:
-          type: string
-    Error:
-      type: object
-      additionalProperties: false
-      required: [error, message]
-      properties:
-        error:
-          type: string
-          minLength: 1
-        message:
-          type: string
-          minLength: 1
-        details:
-          type: array
-          items:
-            $ref: "#/components/schemas/ErrorDetail"
-    RateLimitedError:
-      type: object
-      additionalProperties: false
-      required: [error, message, retryAfterSeconds]
-      properties:
-        error:
-          type: string
-          const: RATE_LIMITED
-        message:
-          type: string
-          minLength: 1
-        retryAfterSeconds:
-          type: integer
-          minimum: 1
+    responses:
+        BadRequest:
+            description: Missing idempotency key or invalid request body
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+        Unauthorized:
+            description: Missing or invalid bearer token
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+        NotFound:
+            description: Product not found
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+        Conflict:
+            description: Idempotency key reused with a different payload
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+        RateLimited:
+            description: Per-client rate limit exceeded
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/RateLimitedError"
+    schemas:
+        CreateOrder:
+            type: object
+            additionalProperties: false
+            required: [productId, quantity, customerId]
+            properties:
+                productId:
+                    type: string
+                    minLength: 1
+                    maxLength: 64
+                quantity:
+                    type: integer
+                    minimum: 1
+                    maximum: 10
+                customerId:
+                    type: string
+                    pattern: "^cust-[A-Za-z0-9-]+$"
+                    maxLength: 64
+        Health:
+            type: object
+            additionalProperties: false
+            required: [status, service]
+            properties:
+                status:
+                    type: string
+                    const: ok
+                service:
+                    type: string
+                    const: catalog
+        Product:
+            type: object
+            additionalProperties: false
+            required: [id, name, category, price, inStock]
+            properties:
+                id:
+                    type: string
+                    pattern: "^prd-[A-Za-z0-9-]+$"
+                name:
+                    type: string
+                    minLength: 1
+                category:
+                    type: string
+                    minLength: 1
+                price:
+                    type: number
+                    exclusiveMinimum: 0
+                inStock:
+                    type: integer
+                    minimum: 0
+        ProductList:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Product"
+        ProductEnvelope:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    $ref: "#/components/schemas/Product"
+        Order:
+            type: object
+            additionalProperties: false
+            required: [id, productId, quantity, customerId, status]
+            properties:
+                id:
+                    type: string
+                    pattern: "^ord-[A-Za-z0-9-]+$"
+                productId:
+                    type: string
+                quantity:
+                    type: integer
+                    minimum: 1
+                    maximum: 10
+                customerId:
+                    type: string
+                status:
+                    type: string
+                    enum: [authorized, declined]
+        OrderEnvelope:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+                data:
+                    $ref: "#/components/schemas/Order"
+        ErrorDetail:
+            type: object
+            additionalProperties: false
+            required: [path, message]
+            properties:
+                path:
+                    type: string
+                message:
+                    type: string
+        Error:
+            type: object
+            additionalProperties: false
+            required: [error, message]
+            properties:
+                error:
+                    type: string
+                    minLength: 1
+                message:
+                    type: string
+                    minLength: 1
+                details:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/ErrorDetail"
+        RateLimitedError:
+            type: object
+            additionalProperties: false
+            required: [error, message, retryAfterSeconds]
+            properties:
+                error:
+                    type: string
+                    const: RATE_LIMITED
+                message:
+                    type: string
+                    minLength: 1
+                retryAfterSeconds:
+                    type: integer
+                    minimum: 1

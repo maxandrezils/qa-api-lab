@@ -8,10 +8,11 @@ A senior SDET portfolio project demonstrating contract, integration, and securit
 - OpenAPI 3.1 request contract
 - Hand-written request validation and Faker-generated test data
 - Bidirectional OpenAPI contract tests (request and response schemas) plus Spectral linting
+- Biome linting and formatting (4-space indentation, as-needed semicolons)
 - Authorization, malformed input, replay, conflict, and rate-limit cases
 - Dockerized WireMock service virtualization
 - Vitest JUnit and coverage output
-- Generated HTML/JSON API coverage reports
+- Execution-based HTML/JSON API coverage reports derived from recorded test traffic
 - GitHub Actions quality gate
 
 ## Architecture
@@ -46,6 +47,7 @@ pnpm dev
 ```bash
 pnpm run verify
 pnpm run test:coverage
+pnpm run lint
 pnpm run lint:openapi
 ```
 

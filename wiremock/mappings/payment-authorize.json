@@ -1,26 +1,26 @@
 {
-  "request": {
-    "method": "POST",
-    "url": "/payments/authorize",
-    "headers": {
-      "Content-Type": {
-        "matches": "application/json.*"
-      }
-    }
-  },
-  "response": {
-    "status": 200,
-    "headers": {
-      "Content-Type": "application/json"
+    "request": {
+        "method": "POST",
+        "url": "/payments/authorize",
+        "headers": {
+            "Content-Type": {
+                "matches": "application/json.*"
+            }
+        }
     },
-    "jsonBody": {
-      "authorized": true,
-      "authorizationId": "{{randomValue length=12 type='ALPHANumeric'}}"
-    },
-    "delayDistribution": {
-      "type": "uniform",
-      "lower": 20,
-      "upper": 80
+    "response": {
+        "status": 200,
+        "headers": {
+            "Content-Type": "application/json"
+        },
+        "jsonBody": {
+            "authorized": true,
+            "authorizationId": "{{randomValue length=12 type='ALPHANumeric'}}"
+        },
+        "delayDistribution": {
+            "type": "uniform",
+            "lower": 20,
+            "upper": 80
+        }
     }
-  }
 }

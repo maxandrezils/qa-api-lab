@@ -14,16 +14,17 @@ flowchart LR
 
 ## Components
 
-| Path | Responsibility |
-| --- | --- |
-| `src/app.ts` | Everything lives in `buildApp(options)`: REST routes, rate limiting, order validation, idempotency, payment call, and inline GraphQL schema/resolvers. |
-| `src/server.ts` | Thin entrypoint. Reads `PORT` and `PAYMENT_URL` and starts the Fastify server. |
-| `openapi/catalog.yaml` | OpenAPI 3.1 contract for the REST API, including request and response schemas. |
-| `test/app.test.ts` | Vitest suite: functional, security-negative, and contract tests. |
-| `test/helpers/openapi.ts` | Contract helper: loads the spec, resolves local `$ref`s, compiles schemas with Ajv (draft 2020-12), and validates requests/responses. |
-| `scripts/generate-api-coverage.ts` | Generates the static HTML/JSON API coverage report. |
-| `wiremock/` | WireMock mappings used by Docker Compose. |
-| `docs/` | Project documentation. |
+| Path                               | Responsibility                                                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app.ts`                       | Everything lives in `buildApp(options)`: REST routes, rate limiting, order validation, idempotency, payment call, and inline GraphQL schema/resolvers.           |
+| `src/server.ts`                    | Thin entrypoint. Reads `PORT` and `PAYMENT_URL` and starts the Fastify server.                                                                                   |
+| `openapi/catalog.yaml`             | OpenAPI 3.1 contract for the REST API, including request and response schemas.                                                                                   |
+| `test/app.test.ts`                 | Vitest suite: functional, security-negative, and contract tests.                                                                                                 |
+| `test/helpers/openapi.ts`          | Contract helper: loads the spec, resolves local `$ref`s, compiles schemas with Ajv (draft 2020-12), and validates requests/responses.                            |
+| `scripts/generate-api-coverage.ts` | Generates the HTML/JSON API coverage report by intersecting `openapi/catalog.yaml` with routes actually executed during tests (`artifacts/route-coverage.json`). |
+| `test/helpers/route-coverage.ts`   | Test-only `onResponse` recorder that collects exercised method + route template + status codes and writes `artifacts/route-coverage.json`.                       |
+| `wiremock/`                        | WireMock mappings used by Docker Compose.                                                                                                                        |
+| `docs/`                            | Project documentation.                                                                                                                                           |
 
 ## REST API
 
@@ -74,4 +75,4 @@ Each test creates a fresh app, so tests do not leak state into each other. Resta
 - Bearer tokens (`customer-token`, `admin-token`) are fake and hardcoded; there is no real identity provider.
 - Product data is a static in-memory list.
 - Payment authorization is a WireMock stub (Docker) or a local `node:http` server (tests); no real payment provider is involved.
-- The API coverage report in `artifacts/` marks all documented operations as covered statically; it is not derived from test execution.
+- API coverage is measured at the operation level (method + route template executed, with tested status codes). It is derived from requests recorded during the Vitest run, not from production traffic or line coverage.

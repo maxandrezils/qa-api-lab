@@ -39,12 +39,17 @@ Stop services with `docker compose down`. Rebuild the API after dependency or Do
 pnpm dev                  # tsx watch src/server.ts
 pnpm start                # tsx src/server.ts
 pnpm run check            # tsc --noEmit
+pnpm run lint             # Biome lint + format check
+pnpm run lint:fix         # Biome lint + format check with safe fixes
+pnpm run format           # Biome formatter only
 pnpm run lint:openapi     # Spectral lint of openapi/catalog.yaml
 pnpm test                 # Vitest with JUnit output
 pnpm run test:coverage    # Vitest with V8 coverage
-pnpm run report           # artifacts/api-coverage.{json,html}
-pnpm run verify           # check + lint:openapi + test + report
+pnpm run report           # artifacts/api-coverage.{json,html} (run tests first)
+pnpm run verify           # check + lint + lint:openapi + test + report
 ```
+
+`pnpm run report` derives coverage from `artifacts/route-coverage.json`, which the test run writes. Without a prior test run it exits with an error explaining how to generate the data.
 
 ## Example order
 

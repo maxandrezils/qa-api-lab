@@ -1,8 +1,8 @@
 extends: ["spectral:oas"]
 
 rules:
-  info-contact: off
-  info-description: off
-  operation-description: error
-  operation-operationId: error
-  oas3-valid-schema-example: error
+    info-contact: off
+    info-description: off
+    operation-description: error
+    operation-operationId: error
+    oas3-valid-schema-example: error

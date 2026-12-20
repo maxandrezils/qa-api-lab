@@ -7,20 +7,20 @@ The REST API is described by `openapi/catalog.yaml` (OpenAPI 3.1). The file is t
 - `paths` with one operation (`operationId`) per REST endpoint.
 - `components.responses` for reusable error responses (`BadRequest`, `Unauthorized`, `NotFound`, `Conflict`, `RateLimited`).
 - `components.schemas` for:
-  - requests: `CreateOrder`
-  - responses: `Health`, `Product`, `ProductList`, `ProductEnvelope`, `Order`, `OrderEnvelope`, `Error`, `ErrorDetail`, `RateLimitedError`
+    - requests: `CreateOrder`
+    - responses: `Health`, `Product`, `ProductList`, `ProductEnvelope`, `Order`, `OrderEnvelope`, `Error`, `ErrorDetail`, `RateLimitedError`
 
 Every documented response has an `application/json` schema. Validation in tests uses Ajv's draft 2020-12 implementation (`ajv/dist/2020.js`) to match OpenAPI 3.1.
 
 ## Contract helper (`test/helpers/openapi.ts`)
 
-| Function | Purpose |
-| --- | --- |
-| `loadOpenApi()` | Parses `openapi/catalog.yaml` with the `yaml` package. |
-| `listOperations(spec)` | Lists every `method` + `path` + `operationId` under `paths`. |
+| Function                      | Purpose                                                                                                                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loadOpenApi()`               | Parses `openapi/catalog.yaml` with the `yaml` package.                                                                                                                                        |
+| `listOperations(spec)`        | Lists every `method` + `path` + `operationId` under `paths`.                                                                                                                                  |
 | `createOpenApiContract(spec)` | Returns `validateRequest(operationId, body)` and `validateResponse({ method, url, statusCode, body, contentType })`. Local `$ref`s are resolved and schemas are compiled and cached with Ajv. |
-| `registeredRoutes(app)` | Parses `app.printRoutes({ commonPrefix: false })` into `{ method, url }` pairs. |
-| `openApiPath(url)` | Converts Fastify `:id` syntax to OpenAPI `{id}` syntax. |
+| `registeredRoutes(app)`       | Parses `app.printRoutes({ commonPrefix: false })` into `{ method, url }` pairs.                                                                                                               |
+| `openApiPath(url)`            | Converts Fastify `:id` syntax to OpenAPI `{id}` syntax.                                                                                                                                       |
 
 `validateResponse`:
 
@@ -44,7 +44,7 @@ Every documented response has an `application/json` schema. Validation in tests 
 3. Add request/response cases to `test/app.test.ts` so the new status codes are exercised.
 4. Run `pnpm run verify` (includes Spectral lint). For a single failing test, use `pnpm exec vitest run test/app.test.ts -t "<name>"`.
 5. If the endpoint is REST and placed under `/v1/`, consider the rate-limit `429` response in the spec and tests.
-6. When renaming endpoints, also update `scripts/generate-api-coverage.ts`; its operation list is hardcoded.
+6. Run the tests so the new route is recorded in `artifacts/route-coverage.json`; `pnpm run report` then marks it covered. There is no hardcoded operation list to update.
 
 ## Spectral linting
 

@@ -8,17 +8,19 @@ TypeScript (ESM, run via `tsx`) Fastify REST + Mercurius GraphQL catalog API, te
 pnpm install
 docker compose up -d wiremock   # payment mock on :8080 (needed for `pnpm run dev`, CI, and the Docker stack; unit tests start their own mock)
 pnpm run dev                    # tsx watch src/server.ts, port 3000
-pnpm run check                  # tsc --noEmit (the only type gate)
+pnpm run check                  # tsc --noEmit (type gate)
+pnpm run lint                   # biome check . (lint, format, import order; 4 spaces, semicolons as needed)
+pnpm run lint:fix               # biome check --write .
 pnpm run lint:openapi           # Spectral lint of openapi/catalog.yaml
 pnpm test                       # vitest run + JUnit at artifacts/test-results.xml
 pnpm run test:coverage          # vitest run --coverage (what CI runs)
 pnpm run report                 # generates artifacts/api-coverage.{json,html}
-pnpm run verify                 # check + lint:openapi + test + report
+pnpm run verify                 # check + lint + lint:openapi + test + report
 
 pnpm exec vitest run test/app.test.ts -t "returns healthy service metadata"   # single test
 ```
 
-CI (`.github/workflows/api-tests.yml`): `pnpm install --frozen-lockfile`, start wiremock, `check`, `lint:openapi`, `test:coverage`, `report`.
+CI (`.github/workflows/api-tests.yml`): `pnpm install --frozen-lockfile`, start wiremock, `check`, `lint`, `lint:openapi`, `test:coverage`, `report`.
 
 Project docs live in `docs/` (architecture, testing-strategy, contract-testing, local-development). `test/helpers/openapi.ts` validates requests/responses against `openapi/catalog.yaml` with Ajv; when adding an endpoint, update the spec and the contract tests.
 
@@ -29,7 +31,7 @@ Project docs live in `docs/` (architecture, testing-strategy, contract-testing, 
 - `test/app.test.ts` — uses `app.inject()` against `buildApp` with a local `node:http` payment mock on port 18080 (injected via `paymentUrl`, `rateLimitMax`). It does not use WireMock.
 - `openapi/catalog.yaml` — the API contract; a test reads it as text and asserts against it.
 - `wiremock/mappings/` — WireMock stubs for `/payments/authorize`, used by docker-compose.
-- `scripts/generate-api-coverage.ts` — the operation list is **hardcoded** (all `covered: true`) and only checks that each `operationId` exists in the OpenAPI file. When adding or renaming an endpoint, update both `openapi/catalog.yaml` and this list.
+- `scripts/generate-api-coverage.ts` — builds the API coverage report by intersecting `openapi/catalog.yaml` operations with requests recorded during tests in `artifacts/route-coverage.json` (written by `test/helpers/route-coverage.ts` via the `onResponse` callback passed to `buildApp`). Operations with no recorded request are reported uncovered and fail the script; there is no hardcoded operation list. Run tests before `pnpm run report`.
 
 ## Conventions
 
