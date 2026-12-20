@@ -21,6 +21,9 @@ Every documented response has an `application/json` schema. Validation in tests 
 | `createOpenApiContract(spec)` | Returns `validateRequest(operationId, body)` and `validateResponse({ method, url, statusCode, body, contentType })`. Local `$ref`s are resolved and schemas are compiled and cached with Ajv. |
 | `registeredRoutes(app)`       | Parses `app.printRoutes({ commonPrefix: false })` into `{ method, url }` pairs.                                                                                                               |
 | `openApiPath(url)`            | Converts Fastify `:id` syntax to OpenAPI `{id}` syntax.                                                                                                                                       |
+| `injectAndValidate(...)`      | Injects a request into the app, asserts the expected status code, validates the response against the contract, and returns the response.                                                      |
+
+Types for the helper (`OpenApiDocument`, `ContractRequest`, `OpenApiContract`, `ResponseValidationInput`, `ResponseValidationResult`, and others) live in `test/interfaces/openapi.ts` and are imported via `@interfaces/openapi.js`.
 
 `validateResponse`:
 
@@ -34,9 +37,10 @@ Every documented response has an `application/json` schema. Validation in tests 
 1. **Spec → implementation**: every documented operation can be found via `app.findRoute`.
 2. **Implementation → spec**: every registered REST route (excluding `HEAD`, GraphQL internals, `/graphql`, `/graphiql`, and the Scalar docs routes under `/reference`) is documented in the spec.
 3. **Requests**: Faker-generated `CreateOrder` payloads pass validation; invalid payloads fail.
-4. **Responses**: live responses for documented success and error statuses are validated against their schemas.
-5. **Validator behaviour**: an invalid health payload and an undocumented `500` are rejected by the helper, so the checks cannot pass vacuously.
-6. **Published document**: `/reference` serves the Scalar UI and `/reference/openapi.json` serves the parsed spec (`openapi: 3.1.0`, `createOrder` present).
+4. **Responses**: live responses for documented success and error statuses are validated against their schemas via `injectAndValidate`.
+5. **Rate limits**: a limited client receives `429 RATE_LIMITED` (validated against the spec) while a different client still gets `200`.
+6. **Validator behaviour**: an invalid health payload and an undocumented `500` are rejected by the helper, so the checks cannot pass vacuously.
+7. **Published document**: `/reference` serves the Scalar UI and `/reference/openapi.json` serves the parsed spec (`openapi: 3.1.0`, `createOrder` present).
 
 ## Adding or changing an endpoint
 

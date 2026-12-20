@@ -48,7 +48,7 @@ Stop services with `docker compose down`. Rebuild the API after dependency, cont
 ```bash
 pnpm dev                  # tsx watch src/server.ts
 pnpm start                # tsx src/server.ts
-pnpm run check            # tsc --noEmit
+pnpm run check            # tsc --noEmit (type-checks TS and JS)
 pnpm run lint             # Biome lint + format check
 pnpm run lint:fix         # Biome lint + format check with safe fixes
 pnpm run format           # Biome formatter only
@@ -60,6 +60,12 @@ pnpm run verify           # check + lint + lint:openapi + test + report
 ```
 
 `pnpm run report` derives coverage from `artifacts/route-coverage.json`, which the test run writes. Without a prior test run it exits with an error explaining how to generate the data.
+
+## Path aliases and editor setup
+
+- `tsconfig.json` defines `@helpers/*` → `test/helpers/*` and `@interfaces/*` → `test/interfaces/*`. `vitest.config.ts` mirrors both aliases at runtime for the test runner. Shared types live in `test/interfaces/`; test helpers live in `test/helpers/`.
+- `tsconfig.json` enables `allowJs` and `checkJs`, so `pnpm run check` type-checks JavaScript files with the same strict settings as TypeScript.
+- `.vscode/settings.json` makes Biome the default formatter for TS/JS/JSON and runs Biome fixes/import organization on save. VS Code's built-in TypeScript/JavaScript formatter and organize-imports actions are disabled, so editor saves follow `biome.json` (4-space indentation, as-needed semicolons, Biome import order) instead of re-adding semicolons or reordering imports differently. Install the recommended `biomejs.biome` extension (listed in `.vscode/extensions.json`) for these settings to take effect.
 
 To run the WireMock-backed payment integration test against a running stub:
 

@@ -20,9 +20,14 @@ flowchart LR
 | `src/server.ts`                    | Thin entrypoint. Reads `PORT` and `PAYMENT_URL` and starts the Fastify server.                                                                                                                                                     |
 | `openapi/catalog.yaml`             | OpenAPI 3.1 contract for the REST API, including request and response schemas.                                                                                                                                                     |
 | `test/app.test.ts`                 | Vitest suite: functional, security-negative, and contract tests.                                                                                                                                                                   |
-| `test/helpers/openapi.ts`          | Contract helper: loads the spec, resolves local `$ref`s, compiles schemas with Ajv (draft 2020-12), and validates requests/responses.                                                                                              |
-| `scripts/generate-api-coverage.ts` | Generates the HTML/JSON API coverage report by intersecting `openapi/catalog.yaml` with routes actually executed during tests (`artifacts/route-coverage.json`).                                                                   |
+| `test/helpers/openapi.ts`          | Contract helper: loads the spec, resolves local `$ref`s, compiles schemas with Ajv (draft 2020-12), validates requests/responses, and provides `injectAndValidate`.                                                                |
+| `test/helpers/order-requests.ts`   | Builders for `POST /v1/orders` requests (`orderPayload`, `orderRequest`, `postOrder`) with default auth and optional idempotency key.                                                                                              |
+| `test/helpers/payment-contract.ts` | Shared Ajv schemas and validators for the payment authorize request/response contract.                                                                                                                                             |
+| `test/helpers/payment-stub.ts`     | Starts the in-process `node:http` payment stub on an ephemeral port, records authorize requests, and exposes `reset`, `postAuthorize`, and `close`.                                                                                |
 | `test/helpers/route-coverage.ts`   | Test-only `onResponse` recorder that collects exercised method + route template + status codes and writes `artifacts/route-coverage.json`.                                                                                         |
+| `test/helpers/with-app.ts`         | `withApp(options, run)` builds and readies a Fastify instance, records route coverage, and always closes it in `finally`.                                                                                                          |
+| `test/interfaces/`                 | Type-only definitions shared by tests and helpers (`OpenApiDocument`, `OpenApiContract`, `ContractRequest`, `OrderPayload`, `PaymentStub`, `RecordedOperation`, ...).                                                              |
+| `scripts/generate-api-coverage.ts` | Generates the HTML/JSON API coverage report by intersecting `openapi/catalog.yaml` with routes actually executed during tests (`artifacts/route-coverage.json`).                                                                   |
 | `wiremock/`                        | WireMock mappings used by Docker Compose.                                                                                                                                                                                          |
 | `docs/`                            | Project documentation.                                                                                                                                                                                                             |
 
@@ -71,6 +76,12 @@ All state is in-memory and scoped to a single `buildApp` instance:
 
 Each test creates a fresh app, so tests do not leak state into each other. Restarting the process resets everything.
 
+## Workspace configuration
+
+- **Path aliases** — `tsconfig.json` maps `@helpers/*` to `test/helpers/*` and `@interfaces/*` to `test/interfaces/*`. `vitest.config.ts` mirrors both aliases at runtime so tests can import helpers through the same specifiers TypeScript resolves. Interface imports are type-only and erased at runtime.
+- **Type checking** — `tsconfig.json` enables `allowJs` and `checkJs`, so `pnpm run check` applies the same strict type checking to `.js` files as to TypeScript.
+- **Editor** — `.vscode/settings.json` selects Biome as the default formatter for TS/JS/JSON, runs Biome fixes and import organization on save, and disables the built-in TypeScript/JavaScript formatter and organize-imports actions so editor saves match `biome.json` (4 spaces, as-needed semicolons). `.vscode/extensions.json` recommends the `biomejs.biome` extension.
+
 ## Dependencies
 
 - **Fastify 5** — HTTP server and routing.
@@ -85,5 +96,5 @@ Each test creates a fresh app, so tests do not leak state into each other. Resta
 
 - Bearer tokens (`customer-token`, `admin-token`) are fake and hardcoded; there is no real identity provider.
 - Product data is a static in-memory list.
-- Payment authorization is a WireMock stub (Docker/local dev) or a local `node:http` server (tests); no real payment provider is involved. Both stubs are kept aligned with a shared Ajv contract in `test/helpers/payment-contract.ts`, and the WireMock mapping is asserted against it in tests.
+- Payment authorization is a WireMock stub (Docker/local dev) or the local `node:http` stub from `test/helpers/payment-stub.ts` (tests); no real payment provider is involved. Both stubs are kept aligned with a shared Ajv contract in `test/helpers/payment-contract.ts`, and the WireMock mapping is asserted against it in tests.
 - API coverage is measured at the operation level (method + route template executed, with tested status codes). It is derived from requests recorded during the Vitest run, not from production traffic or line coverage.

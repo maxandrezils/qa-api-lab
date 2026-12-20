@@ -36,12 +36,11 @@ These exercise the API end to end through `app.inject()`:
 
 - Health metadata, product listing/filtering, product lookup and 404.
 - Order creation happy path and idempotent replay.
-- Unauthorized, missing idempotency key, malformed body, conflict, rate limit, and payment decline (`422`).
+- Unauthorized, missing idempotency key, malformed body, conflict, and payment decline (`422`).
 - GraphQL product query.
 - Scalar API reference at `/reference` and the served OpenAPI JSON at `/reference/openapi.json`.
-- Faker-generated order payloads validated against the OpenAPI request schema.
 
-Each test builds its own app where state isolation matters (rate limits) and uses a local `node:http` payment stub bound to an ephemeral `127.0.0.1` port (`listen(0)`), so parallel runs cannot collide.
+Order requests go through `orderPayload`/`orderRequest`/`postOrder` from `test/helpers/order-requests.ts`. The suite starts a local payment stub from `test/helpers/payment-stub.ts` bound to an ephemeral `127.0.0.1` port (`listen(0)`) once in `beforeAll`, and tests that need isolated state (rate limits, the WireMock integration) build a temporary app through `withApp` from `test/helpers/with-app.ts`, which always closes it. Shared types live in `test/interfaces/` and are imported through `@interfaces/*` (helpers through `@helpers/*`); Vitest resolves the same aliases via `vitest.config.ts`.
 
 ### Contract tests (`describe("OpenAPI contract")`)
 
@@ -49,8 +48,9 @@ The OpenAPI spec is treated as executable, not just documentation:
 
 1. **Route parity** — every operation documented in `openapi/catalog.yaml` must exist in Fastify (`app.findRoute`), and every non-GraphQL REST route registered in Fastify must appear in the spec. The check uses `app.printRoutes()` and ignores GraphQL endpoints.
 2. **Request schema validation** — Faker-generated order payloads are validated against `CreateOrder`; invalid variants are asserted to fail.
-3. **Response schema validation** — live `app.inject()` responses are checked against the documented status code and response schema for `200`, `201`, `400`, `401`, `404`, `409`, `422`, and `429`.
-4. **Validator self-check** — a deliberately broken payload and an undocumented status code prove the validator actually rejects drift.
+3. **Response schema validation** — live `app.inject()` responses are checked against the documented status code and response schema for `200`, `201`, `400`, `401`, `404`, `409`, `422`, and `429` through `injectAndValidate` in `test/helpers/openapi.ts`.
+4. **Rate limiting** — a temporary app with `rateLimitMax: 1` blocks a repeated client with `429 RATE_LIMITED`, the `429` body is validated against the documented contract, and another client is still served `200`.
+5. **Validator self-check** — a deliberately broken payload and an undocumented status code prove the validator actually rejects drift.
 
 See [API contract testing](contract-testing.md) for details.
 
@@ -64,7 +64,7 @@ To prevent the local test stub and the WireMock mapping from drifting apart, `te
 Tests using that contract:
 
 - **WireMock mapping as data** — `wiremock/mappings/payment-authorize.json` must declare `POST /payments/authorize`, a JSON content-type matcher, status `200`, and a `jsonBody` that satisfies the response schema.
-- **Local stub conformance** — the `node:http` stub validates every incoming request against the request schema (returning `400` otherwise), builds responses with `buildAuthorizeResponse`, and the test checks all recorded requests and both authorized/declined responses against the schemas.
+- **Local stub conformance** — the `node:http` stub in `test/helpers/payment-stub.ts` validates every incoming request against the request schema (returning `400` otherwise) and builds responses with `buildAuthorizeResponse`. The test resets the stub's recorded requests, asserts the two order calls produced exactly two valid authorize requests, and checks direct `postAuthorize` calls for authorized, declined, and malformed bodies.
 - **WireMock integration (env-gated)** — when `WIREMOCK_URL` is set, the suite builds an app pointed at that WireMock and asserts `POST /v1/orders` returns `201` with `authorized` through the real mapping. CI sets `WIREMOCK_URL=http://localhost:8080` after starting WireMock via Docker Compose; locally the test is skipped unless you set the variable.
 
 ### OpenAPI linting
@@ -73,7 +73,7 @@ Spectral runs the `spectral:oas` ruleset plus stricter error rules (`.spectral.y
 
 ## Test isolation and simulation
 
-- **Payment stub** — `test/app.test.ts` starts an in-process `node:http` mock on an ephemeral `127.0.0.1` port. It validates requests against the shared payment contract, authorizes normally, and declines when `customerId` starts with `cust-decline`. It does not use WireMock; the WireMock mappings in `wiremock/` serve the Docker Compose stack and are checked both as data and (when `WIREMOCK_URL` is set) through the real stub.
+- **Payment stub** — `test/helpers/payment-stub.ts` starts an in-process `node:http` stub on an ephemeral `127.0.0.1` port. It validates requests against the shared payment contract, authorizes normally, and declines when `customerId` starts with `cust-decline`. It does not use WireMock; the WireMock mappings in `wiremock/` serve the Docker Compose stack and are checked both as data and (when `WIREMOCK_URL` is set) through the real stub.
 - **App state** — products, orders, idempotency keys, and rate-limit windows are all per-`buildApp` instance.
 - **GraphQL** — covered by a single query test; GraphQL is outside the OpenAPI contract.
 

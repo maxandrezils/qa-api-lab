@@ -9,8 +9,9 @@ A senior SDET portfolio project demonstrating contract, API-level integration, a
 - Interactive Scalar API reference for the REST contract served at `/reference` (GraphQL is not part of the OpenAPI spec)
 - Hand-written request validation and Faker-generated test data
 - Bidirectional OpenAPI contract tests: request/response schema validation of live responses plus route parity, and Spectral linting
-- Biome linting and formatting (4-space indentation, as-needed semicolons)
+- Biome linting and formatting (4-space indentation, as-needed semicolons), with VS Code workspace settings configured to use Biome as the only formatter and import organizer
 - Security-negative and idempotency cases: bearer authorization, malformed input, replay, conflict, and rate limits
+- Reusable test helpers under `test/helpers/` (order requests, payment stub, app lifecycle, contract validation) and type-only definitions under `test/interfaces/`, imported through the `@helpers/*` and `@interfaces/*` path aliases
 - Dockerized WireMock payment stub in Docker Compose; the Vitest suite uses an in-process `node:http` payment stub and does not require Docker or WireMock (both are checked against a shared payment contract, and an env-gated test verifies the WireMock mapping through the API)
 - Vitest JUnit and V8 coverage output
 - Execution-based HTML/JSON API coverage reports derived from requests recorded during the test run (operation-level: method + route + tested status codes)
