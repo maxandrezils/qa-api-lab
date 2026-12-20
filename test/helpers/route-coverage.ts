@@ -1,12 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
+import type { RecordedOperation } from "@interfaces/route-coverage.js"
 import type { FastifyReply, FastifyRequest } from "fastify"
-
-export type RecordedOperation = {
-    method: string
-    route: string
-    statuses: number[]
-}
 
 const operations = new Map<string, { method: string; route: string; statuses: Set<number> }>()
 

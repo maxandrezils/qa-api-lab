@@ -1,40 +1,17 @@
 import { readFile } from "node:fs/promises"
+import type {
+    ContractOperation,
+    ContractRequest,
+    JsonObject,
+    OpenApiContract,
+    OpenApiDocument,
+    ResponseValidationInput,
+    ResponseValidationResult,
+} from "@interfaces/openapi.js"
 import { Ajv2020, type ErrorObject } from "ajv/dist/2020.js"
 import type { FastifyInstance } from "fastify"
+import { expect } from "vitest"
 import { parse } from "yaml"
-
-type JsonObject = Record<string, unknown>
-
-export type OpenApiDocument = {
-    openapi: string
-    info: { title: string; version: string }
-    paths: Record<string, Record<string, unknown>>
-    components?: {
-        schemas?: Record<string, JsonObject>
-        responses?: Record<string, JsonObject>
-    }
-}
-
-export type ContractOperation = {
-    operationId: string
-    method: string
-    path: string
-    operation: JsonObject
-}
-
-export type ResponseValidationInput = {
-    method: string
-    url: string
-    statusCode: number
-    body: unknown
-    contentType?: string
-}
-
-export type ResponseValidationResult = {
-    valid: boolean
-    errors: string[]
-    operationId: string
-}
 
 const HTTP_METHODS = ["get", "post", "put", "patch", "delete", "options", "head"]
 
@@ -130,7 +107,7 @@ function formatAjvErrors(errors: ErrorObject[] | null | undefined): string[] {
     })
 }
 
-export function createOpenApiContract(spec: OpenApiDocument) {
+export function createOpenApiContract(spec: OpenApiDocument): OpenApiContract {
     const ajv = new Ajv2020({ allErrors: true, strict: false })
     const validators = new Map<string, ReturnType<typeof ajv.compile>>()
 
@@ -231,4 +208,27 @@ export function registeredRoutes(app: FastifyInstance): Array<{ method: string; 
 
 export function openApiPath(url: string): string {
     return url.replace(/:([A-Za-z0-9_]+)/g, "{$1}")
+}
+
+export async function injectAndValidate(
+    app: FastifyInstance,
+    contract: OpenApiContract,
+    request: ContractRequest,
+    expectedStatus: number,
+) {
+    const response = await app.inject(request)
+    const result = contract.validateResponse({
+        method: request.method,
+        url: request.url,
+        statusCode: response.statusCode,
+        body: response.json(),
+        contentType: response.headers["content-type"],
+    })
+    expect(response.statusCode, `${request.method} ${request.url} status`).toBe(expectedStatus)
+    expect(
+        result.errors,
+        `${request.method} ${request.url} -> ${response.statusCode} violates ${result.operationId}`,
+    ).toEqual([])
+    expect(result.valid).toBe(true)
+    return response
 }

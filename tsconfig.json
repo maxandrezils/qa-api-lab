@@ -4,9 +4,15 @@
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
         "strict": true,
-        "esModuleInterop": true,
+        "allowJs": true,
+        "checkJs": true,
         "skipLibCheck": true,
         "types": ["node", "vitest/globals"],
+        "baseUrl": ".",
+        "paths": {
+            "@helpers/*": ["test/helpers/*"],
+            "@interfaces/*": ["test/interfaces/*"]
+        },
         "outDir": "dist"
     },
     "include": ["src", "test", "scripts"]

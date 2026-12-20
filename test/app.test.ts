@@ -1,71 +1,44 @@
 import { readFile } from "node:fs/promises"
-import { createServer, type Server } from "node:http"
 import { faker } from "@faker-js/faker"
-import type { FastifyInstance } from "fastify"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { type BuildAppOptions, buildApp } from "../src/app.js"
 import {
     createOpenApiContract,
+    injectAndValidate,
     listOperations,
     loadOpenApi,
-    type OpenApiDocument,
     openApiPath,
     registeredRoutes,
-} from "./helpers/openapi.js"
+} from "@helpers/openapi.js"
+import { orderPayload, orderRequest, postOrder } from "@helpers/order-requests.js"
 import {
-    buildAuthorizeResponse,
     PAYMENT_AUTHORIZE_PATH,
     validateAuthorizeRequest,
     validateAuthorizeResponse,
-} from "./helpers/payment-contract.js"
+} from "@helpers/payment-contract.js"
+import { startPaymentStub } from "@helpers/payment-stub.js"
 import {
     recordRouteCoverage,
     resetRouteCoverage,
     writeRouteCoverage,
-} from "./helpers/route-coverage.js"
+} from "@helpers/route-coverage.js"
+import { withApp } from "@helpers/with-app.js"
+import type { OpenApiContract, OpenApiDocument } from "@interfaces/openapi.ts"
+import type { OrderPayload, PostOrderOptions } from "@interfaces/order-requests.ts"
+import type { PaymentStub } from "@interfaces/payment-stub.ts"
+import type { FastifyInstance } from "fastify"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { type BuildAppOptions, buildApp } from "../src/app.js"
 
 let app: FastifyInstance
-let paymentMock: Server
+let paymentStub: PaymentStub
 let spec: OpenApiDocument
-let contract: ReturnType<typeof createOpenApiContract>
-let paymentUrl: string
-const receivedPaymentRequests: unknown[] = []
+let contract: OpenApiContract
 
 beforeAll(async () => {
     resetRouteCoverage()
-    paymentMock = createServer((request, response) => {
-        let raw = ""
-        request.on("data", (chunk) => {
-            raw += chunk
-        })
-        request.on("end", () => {
-            if (request.method === "POST" && request.url === PAYMENT_AUTHORIZE_PATH) {
-                const payload = raw ? JSON.parse(raw) : {}
-                receivedPaymentRequests.push(payload)
-                if (validateAuthorizeRequest(payload).length > 0) {
-                    response.writeHead(400, { "content-type": "application/json" })
-                    response.end(JSON.stringify({ error: "INVALID_REQUEST" }))
-                    return
-                }
-                const input = payload as { customerId: string }
-                const authorized = !input.customerId.startsWith("cust-decline")
-                response.writeHead(200, { "content-type": "application/json" })
-                response.end(JSON.stringify(buildAuthorizeResponse(authorized)))
-                return
-            }
-            response.writeHead(404, { "content-type": "application/json" })
-            response.end(JSON.stringify({ error: "NOT_FOUND" }))
-        })
-    })
-    await new Promise<void>((resolve) => paymentMock.listen(0, "127.0.0.1", resolve))
-    const address = paymentMock.address()
-    if (!address || typeof address === "string") {
-        throw new Error("Payment mock did not bind to a TCP port")
-    }
-    paymentUrl = `http://127.0.0.1:${address.port}${PAYMENT_AUTHORIZE_PATH}`
+    paymentStub = await startPaymentStub()
 
     const options: BuildAppOptions = {
-        paymentUrl,
+        paymentUrl: paymentStub.url,
         rateLimitMax: 100,
         onResponse: recordRouteCoverage,
     }
@@ -75,9 +48,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await app.close()
-    await new Promise<void>((resolve, reject) =>
-        paymentMock.close((error) => (error ? reject(error) : resolve())),
-    )
+    await paymentStub.close()
     await writeRouteCoverage()
 })
 
@@ -110,33 +81,15 @@ describe("Catalog REST API", () => {
         expect(missing.json().error).toBe("NOT_FOUND")
     })
 
-    it("validates generated order data against the request contract", async () => {
-        const generated = {
-            productId: faker.helpers.arrayElement(["prd-100", "prd-200", "prd-300"]),
-            quantity: faker.number.int({ min: 1, max: 10 }),
-            customerId: `cust-${faker.string.alphanumeric({ length: 8 })}`,
-        }
-        expect(generated.productId).toMatch(/^prd-/)
-        expect(generated.quantity).toBeGreaterThanOrEqual(1)
-        expect(generated.quantity).toBeLessThanOrEqual(10)
-        expect(generated.customerId).toMatch(/^cust-[A-Za-z0-9-]+$/)
-    })
-
     it("rejects malformed and unauthorized orders", async () => {
-        const malformed = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "malformed",
-            },
-            payload: { productId: "prd-100", quantity: 0, customerId: "not-a-customer" },
-        })
-        const unauthorized = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: { "idempotency-key": "unauthorized" },
-            payload: { productId: "prd-100", quantity: 1, customerId: "cust-test" },
+        const malformed = await postOrder(
+            app,
+            orderPayload({ quantity: 0, customerId: "not-a-customer" }),
+            { idempotencyKey: "malformed" },
+        )
+        const unauthorized = await postOrder(app, orderPayload(), {
+            idempotencyKey: "unauthorized",
+            headers: {},
         })
 
         expect(malformed.statusCode).toBe(400)
@@ -145,29 +98,10 @@ describe("Catalog REST API", () => {
     })
 
     it("requires and protects idempotency keys", async () => {
-        const missingKey = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: { authorization: "Bearer customer-token" },
-            payload: { productId: "prd-100", quantity: 1, customerId: "cust-test" },
-        })
-        const conflict = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "replay-conflict",
-            },
-            payload: { productId: "prd-100", quantity: 1, customerId: "cust-test" },
-        })
-        const conflictAgain = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "replay-conflict",
-            },
-            payload: { productId: "prd-200", quantity: 1, customerId: "cust-test" },
+        const missingKey = await postOrder(app, orderPayload())
+        const conflict = await postOrder(app, orderPayload(), { idempotencyKey: "replay-conflict" })
+        const conflictAgain = await postOrder(app, orderPayload({ productId: "prd-200" }), {
+            idempotencyKey: "replay-conflict",
         })
 
         expect(missingKey.statusCode).toBe(400)
@@ -176,25 +110,13 @@ describe("Catalog REST API", () => {
     })
 
     it("returns the original replayed response for the same idempotency key", async () => {
-        const payload = { productId: "prd-300", quantity: 2, customerId: "cust-replay" }
-        const first = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "same-replay",
-            },
-            payload,
+        const payload = orderPayload({
+            productId: "prd-300",
+            quantity: 2,
+            customerId: "cust-replay",
         })
-        const replay = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "same-replay",
-            },
-            payload,
-        })
+        const first = await postOrder(app, payload, { idempotencyKey: "same-replay" })
+        const replay = await postOrder(app, payload, { idempotencyKey: "same-replay" })
 
         expect(first.statusCode).toBe(201)
         expect(replay.statusCode).toBe(201)
@@ -202,46 +124,17 @@ describe("Catalog REST API", () => {
     })
 
     it("replays a declined order with the original 422 status", async () => {
-        const payload = { productId: "prd-200", quantity: 1, customerId: "cust-decline-replay" }
-        const headers = {
-            authorization: "Bearer customer-token",
-            "idempotency-key": "declined-replay",
-        }
-        const first = await app.inject({ method: "POST", url: "/v1/orders", headers, payload })
-        const replay = await app.inject({ method: "POST", url: "/v1/orders", headers, payload })
+        const payload = orderPayload({
+            productId: "prd-200",
+            customerId: "cust-decline-replay",
+        })
+        const first = await postOrder(app, payload, { idempotencyKey: "declined-replay" })
+        const replay = await postOrder(app, payload, { idempotencyKey: "declined-replay" })
 
         expect(first.statusCode).toBe(422)
         expect(first.json().data.status).toBe("declined")
         expect(replay.statusCode).toBe(422)
         expect(replay.json()).toEqual(first.json())
-    })
-
-    it("enforces rate limits per client", async () => {
-        const limitedApp = await buildApp({
-            paymentUrl: "http://localhost:8080/payments/authorize",
-            rateLimitMax: 2,
-            onResponse: recordRouteCoverage,
-        })
-        await limitedApp.ready()
-        await limitedApp.inject({
-            method: "GET",
-            url: "/v1/products",
-            headers: { "x-forwarded-for": "203.0.113.5" },
-        })
-        await limitedApp.inject({
-            method: "GET",
-            url: "/v1/products",
-            headers: { "x-forwarded-for": "203.0.113.5" },
-        })
-        const blocked = await limitedApp.inject({
-            method: "GET",
-            url: "/v1/products",
-            headers: { "x-forwarded-for": "203.0.113.5" },
-        })
-
-        expect(blocked.statusCode).toBe(429)
-        expect(blocked.json().error).toBe("RATE_LIMITED")
-        await limitedApp.close()
     })
 })
 
@@ -298,44 +191,34 @@ describe("Payment stub contract", () => {
     })
 
     it("sends valid authorize requests and returns valid responses from the local stub", async () => {
-        const authorizedOrder = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "payment-contract-authorized",
-            },
-            payload: { productId: "prd-100", quantity: 1, customerId: "cust-contract" },
-        })
-        const declinedOrder = await app.inject({
-            method: "POST",
-            url: "/v1/orders",
-            headers: {
-                authorization: "Bearer customer-token",
-                "idempotency-key": "payment-contract-declined",
-            },
-            payload: { productId: "prd-100", quantity: 1, customerId: "cust-decline-contract" },
-        })
+        paymentStub.reset()
+        const authorizedOrder = await postOrder(
+            app,
+            orderPayload({ customerId: "cust-contract" }),
+            { idempotencyKey: "payment-contract-authorized" },
+        )
+        const declinedOrder = await postOrder(
+            app,
+            orderPayload({ customerId: "cust-decline-contract" }),
+            { idempotencyKey: "payment-contract-declined" },
+        )
 
         expect(authorizedOrder.statusCode).toBe(201)
         expect(declinedOrder.statusCode).toBe(422)
-        expect(receivedPaymentRequests.length).toBeGreaterThanOrEqual(2)
-        for (const request of receivedPaymentRequests) {
+        expect(paymentStub.requests).toHaveLength(2)
+        for (const request of paymentStub.requests) {
             expect(validateAuthorizeRequest(request)).toEqual([])
         }
 
-        const postAuthorize = (body: unknown) =>
-            fetch(paymentUrl, {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify(body),
-            })
-        const authorized = await postAuthorize({ amount: 129.95, customerId: "cust-contract" })
-        const declined = await postAuthorize({
+        const authorized = await paymentStub.postAuthorize({
+            amount: 129.95,
+            customerId: "cust-contract",
+        })
+        const declined = await paymentStub.postAuthorize({
             amount: 129.95,
             customerId: "cust-decline-contract",
         })
-        const malformed = await postAuthorize({ amount: -1 })
+        const malformed = await paymentStub.postAuthorize({ amount: -1 })
 
         expect(authorized.status).toBe(200)
         expect(validateAuthorizeResponse(await authorized.json())).toEqual([])
@@ -351,27 +234,19 @@ const wiremockBaseUrl = process.env.WIREMOCK_URL ?? ""
 
 describe.skipIf(!wiremockBaseUrl)("WireMock payment stub integration", () => {
     it("authorizes an order through the WireMock mapping", async () => {
-        const wiremockApp = await buildApp({
-            paymentUrl: `${wiremockBaseUrl}${PAYMENT_AUTHORIZE_PATH}`,
-            rateLimitMax: 100,
-        })
-        await wiremockApp.ready()
-        try {
-            const response = await wiremockApp.inject({
-                method: "POST",
-                url: "/v1/orders",
-                headers: {
-                    authorization: "Bearer customer-token",
-                    "idempotency-key": `wiremock-${faker.string.uuid()}`,
-                },
-                payload: { productId: "prd-100", quantity: 1, customerId: "cust-wiremock" },
-            })
+        await withApp(
+            { paymentUrl: `${wiremockBaseUrl}${PAYMENT_AUTHORIZE_PATH}`, rateLimitMax: 100 },
+            async (wiremockApp) => {
+                const response = await postOrder(
+                    wiremockApp,
+                    orderPayload({ customerId: "cust-wiremock" }),
+                    { idempotencyKey: `wiremock-${faker.string.uuid()}` },
+                )
 
-            expect(response.statusCode).toBe(201)
-            expect(response.json().data.status).toBe("authorized")
-        } finally {
-            await wiremockApp.close()
-        }
+                expect(response.statusCode).toBe(201)
+                expect(response.json().data.status).toBe("authorized")
+            },
+        )
     })
 })
 
@@ -435,12 +310,17 @@ describe("OpenAPI contract", () => {
     })
 
     it("validates live REST responses against the documented response contracts", async () => {
-        const auth = { authorization: "Bearer customer-token" }
+        const orderCase = (
+            payload: OrderPayload,
+            options: PostOrderOptions,
+            expectedStatus: number,
+        ) => ({ ...orderRequest(payload, options), expectedStatus })
+
         const cases: Array<{
             method: "GET" | "POST"
             url: string
             headers?: Record<string, string>
-            payload?: unknown
+            payload?: OrderPayload
             expectedStatus: number
         }> = [
             { method: "GET", url: "/health", expectedStatus: 200 },
@@ -448,128 +328,75 @@ describe("OpenAPI contract", () => {
             { method: "GET", url: "/v1/products?category=camping", expectedStatus: 200 },
             { method: "GET", url: "/v1/products/prd-100", expectedStatus: 200 },
             { method: "GET", url: "/v1/products/missing", expectedStatus: 404 },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { "idempotency-key": "contract-no-auth" },
-                payload: { productId: "prd-100", quantity: 1, customerId: "cust-contract" },
-                expectedStatus: 401,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: auth,
-                payload: { productId: "prd-100", quantity: 1, customerId: "cust-contract" },
-                expectedStatus: 400,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-malformed" },
-                payload: { productId: "prd-100", quantity: 0, customerId: "not-a-customer" },
-                expectedStatus: 400,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-missing-product" },
-                payload: { productId: "prd-999", quantity: 1, customerId: "cust-contract" },
-                expectedStatus: 404,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-declined" },
-                payload: { productId: "prd-100", quantity: 1, customerId: "cust-decline-1" },
-                expectedStatus: 422,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-declined" },
-                payload: { productId: "prd-100", quantity: 1, customerId: "cust-decline-1" },
-                expectedStatus: 422,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-created" },
-                payload: { productId: "prd-100", quantity: 2, customerId: "cust-contract" },
-                expectedStatus: 201,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-created" },
-                payload: { productId: "prd-100", quantity: 2, customerId: "cust-contract" },
-                expectedStatus: 201,
-            },
-            {
-                method: "POST",
-                url: "/v1/orders",
-                headers: { ...auth, "idempotency-key": "contract-created" },
-                payload: { productId: "prd-200", quantity: 1, customerId: "cust-contract" },
-                expectedStatus: 409,
-            },
+            orderCase(
+                orderPayload({ customerId: "cust-contract" }),
+                { idempotencyKey: "contract-no-auth", headers: {} },
+                401,
+            ),
+            orderCase(orderPayload({ customerId: "cust-contract" }), {}, 400),
+            orderCase(
+                orderPayload({ quantity: 0, customerId: "not-a-customer" }),
+                { idempotencyKey: "contract-malformed" },
+                400,
+            ),
+            orderCase(
+                orderPayload({ productId: "prd-999", customerId: "cust-contract" }),
+                { idempotencyKey: "contract-missing-product" },
+                404,
+            ),
+            orderCase(
+                orderPayload({ customerId: "cust-decline-1" }),
+                { idempotencyKey: "contract-declined" },
+                422,
+            ),
+            orderCase(
+                orderPayload({ customerId: "cust-decline-1" }),
+                { idempotencyKey: "contract-declined" },
+                422,
+            ),
+            orderCase(
+                orderPayload({ quantity: 2, customerId: "cust-contract" }),
+                { idempotencyKey: "contract-created" },
+                201,
+            ),
+            orderCase(
+                orderPayload({ quantity: 2, customerId: "cust-contract" }),
+                { idempotencyKey: "contract-created" },
+                201,
+            ),
+            orderCase(
+                orderPayload({ productId: "prd-200", customerId: "cust-contract" }),
+                { idempotencyKey: "contract-created" },
+                409,
+            ),
         ]
 
         for (const testCase of cases) {
-            const response = await app.inject({
-                method: testCase.method,
-                url: testCase.url,
-                headers: testCase.headers,
-                payload: testCase.payload as object | undefined,
-            })
-
-            expect(response.statusCode, `${testCase.method} ${testCase.url} status`).toBe(
-                testCase.expectedStatus,
-            )
-            const result = contract.validateResponse({
-                method: testCase.method,
-                url: testCase.url,
-                statusCode: response.statusCode,
-                body: response.json(),
-                contentType: response.headers["content-type"],
-            })
-            expect(
-                result.errors,
-                `${testCase.method} ${testCase.url} -> ${response.statusCode} violates ${result.operationId}`,
-            ).toEqual([])
-            expect(result.valid).toBe(true)
+            const { expectedStatus, ...request } = testCase
+            await injectAndValidate(app, contract, request, expectedStatus)
         }
     })
 
-    it("validates rate-limit responses against the documented contract", async () => {
-        const limitedApp = await buildApp({
-            paymentUrl,
-            rateLimitMax: 1,
-            onResponse: recordRouteCoverage,
-        })
-        await limitedApp.ready()
-        try {
-            await limitedApp.inject({
-                method: "GET",
-                url: "/v1/products",
-                headers: { "x-forwarded-for": "198.51.100.9" },
-            })
-            const blocked = await limitedApp.inject({
-                method: "GET",
-                url: "/v1/products",
-                headers: { "x-forwarded-for": "198.51.100.9" },
-            })
+    it("enforces and documents rate-limit responses per client", async () => {
+        await withApp({ paymentUrl: paymentStub.url, rateLimitMax: 1 }, async (limitedApp) => {
+            const headers = { "x-forwarded-for": "198.51.100.9" }
+            await limitedApp.inject({ method: "GET", url: "/v1/products", headers })
 
-            expect(blocked.statusCode).toBe(429)
-            const result = contract.validateResponse({
+            const blocked = await injectAndValidate(
+                limitedApp,
+                contract,
+                { method: "GET", url: "/v1/products", headers },
+                429,
+            )
+            expect(blocked.json().error).toBe("RATE_LIMITED")
+
+            const otherClient = await limitedApp.inject({
                 method: "GET",
                 url: "/v1/products",
-                statusCode: blocked.statusCode,
-                body: blocked.json(),
-                contentType: blocked.headers["content-type"],
+                headers: { "x-forwarded-for": "198.51.100.10" },
             })
-            expect(result.errors).toEqual([])
-        } finally {
-            await limitedApp.close()
-        }
+            expect(otherClient.statusCode).toBe(200)
+        })
     })
 
     it("flags responses that drift from the contract", async () => {
