@@ -61,6 +61,13 @@ pnpm run verify           # check + lint + lint:openapi + test + report
 
 `pnpm run report` derives coverage from `artifacts/route-coverage.json`, which the test run writes. Without a prior test run it exits with an error explaining how to generate the data.
 
+To run the WireMock-backed payment integration test against a running stub:
+
+```bash
+docker compose up -d wiremock
+WIREMOCK_URL=http://localhost:8080 pnpm test
+```
+
 ## Example order
 
 ```bash

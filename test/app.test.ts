@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import { faker } from "@faker-js/faker"
 import type { FastifyInstance } from "fastify"
@@ -12,6 +13,12 @@ import {
     registeredRoutes,
 } from "./helpers/openapi.js"
 import {
+    buildAuthorizeResponse,
+    PAYMENT_AUTHORIZE_PATH,
+    validateAuthorizeRequest,
+    validateAuthorizeResponse,
+} from "./helpers/payment-contract.js"
+import {
     recordRouteCoverage,
     resetRouteCoverage,
     writeRouteCoverage,
@@ -21,8 +28,8 @@ let app: FastifyInstance
 let paymentMock: Server
 let spec: OpenApiDocument
 let contract: ReturnType<typeof createOpenApiContract>
-
-const PAYMENT_URL = "http://127.0.0.1:18080/payments/authorize"
+let paymentUrl: string
+const receivedPaymentRequests: unknown[] = []
 
 beforeAll(async () => {
     resetRouteCoverage()
@@ -32,26 +39,33 @@ beforeAll(async () => {
             raw += chunk
         })
         request.on("end", () => {
-            if (request.method === "POST" && request.url === "/payments/authorize") {
-                const payload = raw ? (JSON.parse(raw) as { customerId?: string }) : {}
-                const authorized = !String(payload.customerId ?? "").startsWith("cust-decline")
+            if (request.method === "POST" && request.url === PAYMENT_AUTHORIZE_PATH) {
+                const payload = raw ? JSON.parse(raw) : {}
+                receivedPaymentRequests.push(payload)
+                if (validateAuthorizeRequest(payload).length > 0) {
+                    response.writeHead(400, { "content-type": "application/json" })
+                    response.end(JSON.stringify({ error: "INVALID_REQUEST" }))
+                    return
+                }
+                const input = payload as { customerId: string }
+                const authorized = !input.customerId.startsWith("cust-decline")
                 response.writeHead(200, { "content-type": "application/json" })
-                response.end(
-                    JSON.stringify({
-                        authorized,
-                        authorizationId: authorized ? "test-auth" : "declined-auth",
-                    }),
-                )
+                response.end(JSON.stringify(buildAuthorizeResponse(authorized)))
                 return
             }
             response.writeHead(404, { "content-type": "application/json" })
             response.end(JSON.stringify({ error: "NOT_FOUND" }))
         })
     })
-    await new Promise<void>((resolve) => paymentMock.listen(18080, "127.0.0.1", resolve))
+    await new Promise<void>((resolve) => paymentMock.listen(0, "127.0.0.1", resolve))
+    const address = paymentMock.address()
+    if (!address || typeof address === "string") {
+        throw new Error("Payment mock did not bind to a TCP port")
+    }
+    paymentUrl = `http://127.0.0.1:${address.port}${PAYMENT_AUTHORIZE_PATH}`
 
     const options: BuildAppOptions = {
-        paymentUrl: PAYMENT_URL,
+        paymentUrl,
         rateLimitMax: 100,
         onResponse: recordRouteCoverage,
     }
@@ -270,6 +284,97 @@ describe("API reference", () => {
     })
 })
 
+describe("Payment stub contract", () => {
+    it("keeps the WireMock mapping aligned with the payment contract", async () => {
+        const mapping = JSON.parse(
+            await readFile("wiremock/mappings/payment-authorize.json", "utf8"),
+        )
+        expect(mapping.request.method).toBe("POST")
+        expect(mapping.request.url).toBe(PAYMENT_AUTHORIZE_PATH)
+        expect(mapping.request.headers["Content-Type"].matches).toMatch(/^application\/json/)
+        expect(mapping.response.status).toBe(200)
+        expect(mapping.response.headers["Content-Type"]).toContain("application/json")
+        expect(validateAuthorizeResponse(mapping.response.jsonBody)).toEqual([])
+    })
+
+    it("sends valid authorize requests and returns valid responses from the local stub", async () => {
+        const authorizedOrder = await app.inject({
+            method: "POST",
+            url: "/v1/orders",
+            headers: {
+                authorization: "Bearer customer-token",
+                "idempotency-key": "payment-contract-authorized",
+            },
+            payload: { productId: "prd-100", quantity: 1, customerId: "cust-contract" },
+        })
+        const declinedOrder = await app.inject({
+            method: "POST",
+            url: "/v1/orders",
+            headers: {
+                authorization: "Bearer customer-token",
+                "idempotency-key": "payment-contract-declined",
+            },
+            payload: { productId: "prd-100", quantity: 1, customerId: "cust-decline-contract" },
+        })
+
+        expect(authorizedOrder.statusCode).toBe(201)
+        expect(declinedOrder.statusCode).toBe(422)
+        expect(receivedPaymentRequests.length).toBeGreaterThanOrEqual(2)
+        for (const request of receivedPaymentRequests) {
+            expect(validateAuthorizeRequest(request)).toEqual([])
+        }
+
+        const postAuthorize = (body: unknown) =>
+            fetch(paymentUrl, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(body),
+            })
+        const authorized = await postAuthorize({ amount: 129.95, customerId: "cust-contract" })
+        const declined = await postAuthorize({
+            amount: 129.95,
+            customerId: "cust-decline-contract",
+        })
+        const malformed = await postAuthorize({ amount: -1 })
+
+        expect(authorized.status).toBe(200)
+        expect(validateAuthorizeResponse(await authorized.json())).toEqual([])
+        expect(declined.status).toBe(200)
+        const declinedBody = await declined.json()
+        expect(declinedBody.authorized).toBe(false)
+        expect(validateAuthorizeResponse(declinedBody)).toEqual([])
+        expect(malformed.status).toBe(400)
+    })
+})
+
+const wiremockBaseUrl = process.env.WIREMOCK_URL ?? ""
+
+describe.skipIf(!wiremockBaseUrl)("WireMock payment stub integration", () => {
+    it("authorizes an order through the WireMock mapping", async () => {
+        const wiremockApp = await buildApp({
+            paymentUrl: `${wiremockBaseUrl}${PAYMENT_AUTHORIZE_PATH}`,
+            rateLimitMax: 100,
+        })
+        await wiremockApp.ready()
+        try {
+            const response = await wiremockApp.inject({
+                method: "POST",
+                url: "/v1/orders",
+                headers: {
+                    authorization: "Bearer customer-token",
+                    "idempotency-key": `wiremock-${faker.string.uuid()}`,
+                },
+                payload: { productId: "prd-100", quantity: 1, customerId: "cust-wiremock" },
+            })
+
+            expect(response.statusCode).toBe(201)
+            expect(response.json().data.status).toBe("authorized")
+        } finally {
+            await wiremockApp.close()
+        }
+    })
+})
+
 describe("OpenAPI contract", () => {
     beforeAll(async () => {
         spec = await loadOpenApi()
@@ -436,7 +541,7 @@ describe("OpenAPI contract", () => {
 
     it("validates rate-limit responses against the documented contract", async () => {
         const limitedApp = await buildApp({
-            paymentUrl: PAYMENT_URL,
+            paymentUrl,
             rateLimitMax: 1,
             onResponse: recordRouteCoverage,
         })

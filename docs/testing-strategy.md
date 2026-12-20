@@ -16,8 +16,17 @@ pnpm run report        # regenerate artifacts/api-coverage.{json,html}
 To run one test:
 
 ```bash
-pnpm exec vitest run test/app.test.ts -t "returns responses that match"
+pnpm exec vitest run test/app.test.ts -t "validates live REST responses"
 ```
+
+To also exercise the WireMock mapping from `wiremock/` through the API, start the stub and point the suite at it:
+
+```bash
+docker compose up -d wiremock
+WIREMOCK_URL=http://localhost:8080 pnpm test
+```
+
+Without `WIREMOCK_URL`, the WireMock integration test is reported as skipped; CI sets it after starting WireMock.
 
 ## Layers
 
@@ -32,7 +41,7 @@ These exercise the API end to end through `app.inject()`:
 - Scalar API reference at `/reference` and the served OpenAPI JSON at `/reference/openapi.json`.
 - Faker-generated order payloads validated against the OpenAPI request schema.
 
-Each test builds its own app where state isolation matters (rate limits) and uses a local `node:http` payment stub on port `18080`.
+Each test builds its own app where state isolation matters (rate limits) and uses a local `node:http` payment stub bound to an ephemeral `127.0.0.1` port (`listen(0)`), so parallel runs cannot collide.
 
 ### Contract tests (`describe("OpenAPI contract")`)
 
@@ -45,13 +54,26 @@ The OpenAPI spec is treated as executable, not just documentation:
 
 See [API contract testing](contract-testing.md) for details.
 
+### Payment stub contract (`describe("Payment stub contract")`)
+
+To prevent the local test stub and the WireMock mapping from drifting apart, `test/helpers/payment-contract.ts` defines one Ajv-validated contract for the payment dependency:
+
+- authorize request: `{ amount: number > 0, customerId: "cust-..." }`, no extra properties
+- authorize response: `{ authorized: boolean, authorizationId: non-empty string }`, no extra properties
+
+Tests using that contract:
+
+- **WireMock mapping as data** — `wiremock/mappings/payment-authorize.json` must declare `POST /payments/authorize`, a JSON content-type matcher, status `200`, and a `jsonBody` that satisfies the response schema.
+- **Local stub conformance** — the `node:http` stub validates every incoming request against the request schema (returning `400` otherwise), builds responses with `buildAuthorizeResponse`, and the test checks all recorded requests and both authorized/declined responses against the schemas.
+- **WireMock integration (env-gated)** — when `WIREMOCK_URL` is set, the suite builds an app pointed at that WireMock and asserts `POST /v1/orders` returns `201` with `authorized` through the real mapping. CI sets `WIREMOCK_URL=http://localhost:8080` after starting WireMock via Docker Compose; locally the test is skipped unless you set the variable.
+
 ### OpenAPI linting
 
 Spectral runs the `spectral:oas` ruleset plus stricter error rules (`.spectral.yaml`) against `openapi/catalog.yaml` in `pnpm run verify` and CI.
 
 ## Test isolation and simulation
 
-- **Payment stub** — `test/app.test.ts` starts an in-process `node:http` mock on `127.0.0.1:18080`. It authorizes normally and declines when `customerId` starts with `cust-decline`. It does not use WireMock; the WireMock mappings in `wiremock/` serve the Docker Compose stack instead.
+- **Payment stub** — `test/app.test.ts` starts an in-process `node:http` mock on an ephemeral `127.0.0.1` port. It validates requests against the shared payment contract, authorizes normally, and declines when `customerId` starts with `cust-decline`. It does not use WireMock; the WireMock mappings in `wiremock/` serve the Docker Compose stack and are checked both as data and (when `WIREMOCK_URL` is set) through the real stub.
 - **App state** — products, orders, idempotency keys, and rate-limit windows are all per-`buildApp` instance.
 - **GraphQL** — covered by a single query test; GraphQL is outside the OpenAPI contract.
 
@@ -64,7 +86,7 @@ Spectral runs the `spectral:oas` ruleset plus stricter error rules (`.spectral.y
 3. `pnpm run check`
 4. `pnpm run lint`
 5. `pnpm run lint:openapi`
-6. `pnpm run test:coverage`
+6. `pnpm run test:coverage` with `WIREMOCK_URL=http://localhost:8080`, enabling the WireMock integration test
 7. `pnpm run report`
 8. Upload `artifacts/` and `coverage/`
 
@@ -88,3 +110,4 @@ Spectral runs the `spectral:oas` ruleset plus stricter error rules (`.spectral.y
 - **Operation-level granularity** — coverage counts method + route, not individual status codes or branches; the tested statuses are listed for transparency but not enforced against the spec's documented responses.
 - **Payment timeout branch** — the 2 second timeout path is not explicitly tested.
 - **GraphQL error paths** — no negative GraphQL tests yet.
+- **WireMock decline scenario** — the WireMock mapping only models an authorized response; declined payments are simulated by the local test stub. Request-body validation for WireMock relies on the mapping's content-type matcher, not a schema matcher.

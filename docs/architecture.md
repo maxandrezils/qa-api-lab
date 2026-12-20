@@ -7,7 +7,7 @@ flowchart LR
   Tests[Vitest suite] -->|REST + GraphQL via app.inject| API[Catalog API]
   Compose[docker compose] --> API
   API -->|POST /payments/authorize| Payment[WireMock payment stub]
-  Tests -->|local node:http stub| PaymentMock[Payment mock on :18080]
+  Tests -->|local node:http stub| PaymentMock[Payment mock on ephemeral port]
   API --> Contract[openapi/catalog.yaml]
   Tests --> Contract
 ```
@@ -85,5 +85,5 @@ Each test creates a fresh app, so tests do not leak state into each other. Resta
 
 - Bearer tokens (`customer-token`, `admin-token`) are fake and hardcoded; there is no real identity provider.
 - Product data is a static in-memory list.
-- Payment authorization is a WireMock stub (Docker) or a local `node:http` server (tests); no real payment provider is involved.
+- Payment authorization is a WireMock stub (Docker/local dev) or a local `node:http` server (tests); no real payment provider is involved. Both stubs are kept aligned with a shared Ajv contract in `test/helpers/payment-contract.ts`, and the WireMock mapping is asserted against it in tests.
 - API coverage is measured at the operation level (method + route template executed, with tested status codes). It is derived from requests recorded during the Vitest run, not from production traffic or line coverage.
