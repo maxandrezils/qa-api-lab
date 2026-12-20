@@ -1,0 +1,19 @@
+services:
+  wiremock:
+    image: wiremock/wiremock:3.13.1
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./wiremock:/home/wiremock
+    command: --global-response-templating --verbose
+
+  catalog-api:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      PAYMENT_URL: http://wiremock:8080/payments/authorize
+      RATE_LIMIT_MAX: 30
+    depends_on:
+      - wiremock

@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Catalog API
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+  /v1/products:
+    get:
+      operationId: listProducts
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product list
+  /v1/products/{id}:
+    get:
+      operationId: getProduct
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product
+        "404":
+          description: Product not found
+  /v1/orders:
+    post:
+      operationId: createOrder
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrder"
+      responses:
+        "201":
+          description: Order created
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+        "409":
+          description: Idempotency conflict
+        "422":
+          description: Payment declined
+        "429":
+          description: Rate limited
+components:
+  schemas:
+    CreateOrder:
+      type: object
+      additionalProperties: false
+      required: [productId, quantity, customerId]
+      properties:
+        productId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+        customerId:
+          type: string
+          pattern: "^cust-[A-Za-z0-9-]+$"
+          maxLength: 64

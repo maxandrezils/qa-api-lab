@@ -1,0 +1,28 @@
+{
+  "name": "qa-api-lab",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "test": "vitest run --reporter=default --reporter=junit --outputFile.junit=artifacts/test-results.xml",
+    "test:coverage": "vitest run --coverage",
+    "report": "tsx scripts/generate-api-coverage.ts",
+    "check": "tsc --noEmit",
+    "verify": "npm run check && npm run test && npm run report"
+  },
+  "dependencies": {
+    "@faker-js/faker": "^10.2.0",
+    "fastify": "^5.6.2",
+    "graphql": "^16.12.0",
+    "mercurius": "^16.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@vitest/coverage-v8": "^4.0.15",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.15"
+  }
+}

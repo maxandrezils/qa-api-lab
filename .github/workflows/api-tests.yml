@@ -1,0 +1,30 @@
+name: API quality
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: docker compose up -d wiremock
+      - run: curl --retry 20 --retry-delay 1 --retry-all-errors http://localhost:8080/__admin/mappings
+      - run: npm run check
+      - run: npm run test:coverage
+      - run: npm run report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-quality-report
+          path: |
+            artifacts/
+            coverage/
