@@ -14,17 +14,17 @@ flowchart LR
 
 ## Components
 
-| Path                               | Responsibility                                                                                                                                                   |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app.ts`                       | Everything lives in `buildApp(options)`: REST routes, rate limiting, order validation, idempotency, payment call, and inline GraphQL schema/resolvers.           |
-| `src/server.ts`                    | Thin entrypoint. Reads `PORT` and `PAYMENT_URL` and starts the Fastify server.                                                                                   |
-| `openapi/catalog.yaml`             | OpenAPI 3.1 contract for the REST API, including request and response schemas.                                                                                   |
-| `test/app.test.ts`                 | Vitest suite: functional, security-negative, and contract tests.                                                                                                 |
-| `test/helpers/openapi.ts`          | Contract helper: loads the spec, resolves local `$ref`s, compiles schemas with Ajv (draft 2020-12), and validates requests/responses.                            |
-| `scripts/generate-api-coverage.ts` | Generates the HTML/JSON API coverage report by intersecting `openapi/catalog.yaml` with routes actually executed during tests (`artifacts/route-coverage.json`). |
-| `test/helpers/route-coverage.ts`   | Test-only `onResponse` recorder that collects exercised method + route template + status codes and writes `artifacts/route-coverage.json`.                       |
-| `wiremock/`                        | WireMock mappings used by Docker Compose.                                                                                                                        |
-| `docs/`                            | Project documentation.                                                                                                                                           |
+| Path                               | Responsibility                                                                                                                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app.ts`                       | Everything lives in `buildApp(options)`: REST routes, rate limiting, order validation, idempotency, payment call, inline GraphQL schema/resolvers, and the Scalar API reference at `/reference` built from `openapi/catalog.yaml`. |
+| `src/server.ts`                    | Thin entrypoint. Reads `PORT` and `PAYMENT_URL` and starts the Fastify server.                                                                                                                                                     |
+| `openapi/catalog.yaml`             | OpenAPI 3.1 contract for the REST API, including request and response schemas.                                                                                                                                                     |
+| `test/app.test.ts`                 | Vitest suite: functional, security-negative, and contract tests.                                                                                                                                                                   |
+| `test/helpers/openapi.ts`          | Contract helper: loads the spec, resolves local `$ref`s, compiles schemas with Ajv (draft 2020-12), and validates requests/responses.                                                                                              |
+| `scripts/generate-api-coverage.ts` | Generates the HTML/JSON API coverage report by intersecting `openapi/catalog.yaml` with routes actually executed during tests (`artifacts/route-coverage.json`).                                                                   |
+| `test/helpers/route-coverage.ts`   | Test-only `onResponse` recorder that collects exercised method + route template + status codes and writes `artifacts/route-coverage.json`.                                                                                         |
+| `wiremock/`                        | WireMock mappings used by Docker Compose.                                                                                                                                                                                          |
+| `docs/`                            | Project documentation.                                                                                                                                                                                                             |
 
 ## REST API
 
@@ -34,6 +34,16 @@ flowchart LR
 - `POST /v1/orders` — creates an order.
 
 GraphQL is served at `/graphql` with GraphiQL at `/graphiql`. The GraphQL schema is defined inline in `src/app.ts` and is **not** described by `openapi/catalog.yaml`; the contract route checks explicitly ignore `/graphql` and `/graphiql`.
+
+## API documentation
+
+The REST contract is rendered interactively with [Scalar](https://scalar.com/) via `@scalar/fastify-api-reference`:
+
+- `/reference` — Scalar API reference UI
+- `/reference/openapi.json` — the OpenAPI document served as JSON
+- `/reference/openapi.yaml` — the OpenAPI document served as YAML
+
+At startup `buildApp` parses `openapi/catalog.yaml` and passes it to Scalar as the document content, so the rendered reference always matches the file used by the contract tests and Spectral. The Scalar routes are implementation details of the docs UI and are excluded from the OpenAPI route-parity check. Docker Compose serves the reference from the `catalog-api` container on port `3000` with no extra service required.
 
 ## Order flow
 
@@ -69,6 +79,7 @@ Each test creates a fresh app, so tests do not leak state into each other. Resta
 - **Vitest 4** — test runner and coverage.
 - **Ajv 8 + yaml** — OpenAPI contract validation in tests.
 - **Spectral** — OpenAPI linting in CI.
+- **Scalar (`@scalar/fastify-api-reference`)** — interactive API reference served at `/reference`.
 
 ## What is simulated
 

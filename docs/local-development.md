@@ -10,10 +10,12 @@
 
 ```bash
 pnpm install
-docker compose up -d
+docker compose up -d wiremock   # payment stub only; pnpm dev runs the API on :3000
 pnpm dev
 ```
 
+- Scalar API reference: `http://localhost:3000/reference`
+- OpenAPI document: `http://localhost:3000/reference/openapi.json` (also `/reference/openapi.yaml`)
 - API: `http://localhost:3000`
 - Health: `http://localhost:3000/health`
 - Products: `http://localhost:3000/v1/products`
@@ -27,11 +29,19 @@ pnpm dev
 `docker-compose.yml` defines two services:
 
 - `wiremock` — `wiremock/wiremock:3.13.1`, mounts `./wiremock` and runs with response templating enabled.
-- `catalog-api` — built from `Dockerfile`, exposes port `3000`, and points `PAYMENT_URL` at `http://wiremock:8080/payments/authorize`.
+- `catalog-api` — built from `Dockerfile`, exposes port `3000`, points `PAYMENT_URL` at `http://wiremock:8080/payments/authorize`, and serves the Scalar API reference from the same port.
+
+Start the full stack (API, WireMock, and Scalar docs):
+
+```bash
+docker compose up -d --build
+```
+
+Then open `http://localhost:3000/reference`. The app reads `openapi/catalog.yaml` at startup, which the Dockerfile copies into the image with `COPY . .`, so the reference always shows the same contract that is linted and tested. Scalar also exposes `/reference/openapi.json` and `/reference/openapi.yaml`.
 
 The Dockerfile uses Node 24 Alpine, activates pnpm 12.30.1 through Corepack, installs dependencies with `pnpm install --frozen-lockfile`, and starts the app with `pnpm start`. Because the app runs through `tsx`, dev dependencies are present in the image.
 
-Stop services with `docker compose down`. Rebuild the API after dependency or Dockerfile changes with `docker compose up -d --build catalog-api`.
+Stop services with `docker compose down`. Rebuild the API after dependency, contract, or Dockerfile changes with `docker compose up -d --build catalog-api`. To run only the payment stub while developing the API locally, use `docker compose up -d wiremock` (the `catalog-api` container also binds port `3000`, so it would conflict with `pnpm dev`).
 
 ## Commands
 
@@ -67,5 +77,6 @@ Use a new `Idempotency-Key` for a different payload, otherwise the API returns `
 
 - **`pnpm install` complains about ignored build scripts** — pnpm blocks dependency build scripts unless they are approved in `pnpm-workspace.yaml` (`allowBuilds`). `esbuild` is approved; `@scarf/scarf` is explicitly denied.
 - **Orders return `422` locally** — make sure WireMock is running (`docker compose up -d wiremock`) so `PAYMENT_URL` resolves.
+- **API reference is blank or fails to load** — confirm `openapi/catalog.yaml` is present in the working directory (or baked into the image) and that the browser can reach the Scalar assets used by the reference page.
 - **Docker image fails to build** — confirm `pnpm-lock.yaml` and `pnpm-workspace.yaml` are present alongside `package.json`; the Dockerfile copies all three before installing. Docker is not required for tests, which start their own payment stub.
 - **Rate limits while testing by hand** — `RATE_LIMIT_MAX` counts requests per client per minute for `/v1/*`; restart the server or raise the limit.

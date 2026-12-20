@@ -29,6 +29,7 @@ These exercise the API end to end through `app.inject()`:
 - Order creation happy path and idempotent replay.
 - Unauthorized, missing idempotency key, malformed body, conflict, rate limit, and payment decline (`422`).
 - GraphQL product query.
+- Scalar API reference at `/reference` and the served OpenAPI JSON at `/reference/openapi.json`.
 - Faker-generated order payloads validated against the OpenAPI request schema.
 
 Each test builds its own app where state isolation matters (rate limits) and uses a local `node:http` payment stub on port `18080`.

@@ -32,10 +32,11 @@ Every documented response has an `application/json` schema. Validation in tests 
 ## What the tests assert
 
 1. **Spec → implementation**: every documented operation can be found via `app.findRoute`.
-2. **Implementation → spec**: every registered REST route (excluding `HEAD`, GraphQL internals, `/graphql`, `/graphiql`) is documented in the spec.
+2. **Implementation → spec**: every registered REST route (excluding `HEAD`, GraphQL internals, `/graphql`, `/graphiql`, and the Scalar docs routes under `/reference`) is documented in the spec.
 3. **Requests**: Faker-generated `CreateOrder` payloads pass validation; invalid payloads fail.
 4. **Responses**: live responses for documented success and error statuses are validated against their schemas.
 5. **Validator behaviour**: an invalid health payload and an undocumented `500` are rejected by the helper, so the checks cannot pass vacuously.
+6. **Published document**: `/reference` serves the Scalar UI and `/reference/openapi.json` serves the parsed spec (`openapi: 3.1.0`, `createOrder` present).
 
 ## Adding or changing an endpoint
 
@@ -57,5 +58,6 @@ Every documented response has an `application/json` schema. Validation in tests 
 
 - Only local `$ref` pointers (`#/...`) are supported by the test helper.
 - Only JSON media types are validated; example values are not validated automatically beyond Spectral's schema-example rule.
-- GraphQL is not described in the OpenAPI spec and is excluded from the route parity check.
+- GraphQL is not described in the OpenAPI spec and is excluded from the route parity check. The Scalar API reference routes under `/reference` are also excluded because they serve the documentation UI rather than the catalog API.
 - The helper validates responses in tests, not in production runtime; the running service does not enforce its OpenAPI response schemas.
+- Scalar renders `openapi/catalog.yaml` for humans; tests still use the same file directly as the executable contract.

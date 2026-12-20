@@ -26,7 +26,7 @@ Project docs live in `docs/` (architecture, testing-strategy, contract-testing, 
 
 ## Architecture
 
-- `src/app.ts` — everything lives in `buildApp(options)`: REST routes, a `/v1/*` preHandler rate limiter, order validation, idempotency, payment call, and the inline GraphQL schema/resolvers. State (products, orders, idempotency store, rate windows) is in-memory and per-`buildApp` instance, so each test app starts clean.
+- `src/app.ts` — everything lives in `buildApp(options)`: REST routes, a `/v1/*` preHandler rate limiter, order validation, idempotency, payment call, the inline GraphQL schema/resolvers, and the Scalar API reference at `/reference` (built from `openapi/catalog.yaml`, which is parsed with `yaml` at startup). State (products, orders, idempotency store, rate windows) is in-memory and per-`buildApp` instance, so each test app starts clean.
 - `src/server.ts` — thin entrypoint; reads `PORT` and `PAYMENT_URL` env (`RATE_LIMIT_MAX` is read inside `buildApp`).
 - `test/app.test.ts` — uses `app.inject()` against `buildApp` with a local `node:http` payment mock on port 18080 (injected via `paymentUrl`, `rateLimitMax`). It does not use WireMock.
 - `openapi/catalog.yaml` — the API contract; a test reads it as text and asserts against it.

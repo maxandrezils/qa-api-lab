@@ -6,6 +6,7 @@ A senior SDET portfolio project demonstrating contract, integration, and securit
 
 - Fastify REST and Mercurius GraphQL microservice
 - OpenAPI 3.1 request contract
+- Interactive Scalar API reference served at `/reference`
 - Hand-written request validation and Faker-generated test data
 - Bidirectional OpenAPI contract tests (request and response schemas) plus Spectral linting
 - Biome linting and formatting (4-space indentation, as-needed semicolons)
@@ -33,14 +34,31 @@ Requires [pnpm](https://pnpm.io/installation) (via Corepack: `corepack enable`).
 
 ```bash
 pnpm install
-docker compose up -d
-pnpm dev
+docker compose up -d wiremock   # payment stub on :8080
+pnpm dev                        # API + Scalar reference on :3000
 ```
 
+- Scalar API reference: `http://localhost:3000/reference`
+- OpenAPI document: `http://localhost:3000/reference/openapi.json`
 - REST health: `http://localhost:3000/health`
 - REST products: `http://localhost:3000/v1/products`
 - GraphQL: `http://localhost:3000/graphiql`
 - WireMock admin: `http://localhost:8080/__admin`
+
+## Run with Docker
+
+Builds both services and serves the Scalar API reference from the containerized API:
+
+```bash
+docker compose up -d --build
+```
+
+- Scalar API reference: `http://localhost:3000/reference`
+- OpenAPI document: `http://localhost:3000/reference/openapi.json`
+- REST API: `http://localhost:3000`
+- WireMock admin: `http://localhost:8080/__admin`
+
+Stop the stack with `docker compose down`.
 
 ## Test
 

@@ -255,6 +255,21 @@ describe("Catalog GraphQL API", () => {
     })
 })
 
+describe("API reference", () => {
+    it("serves the Scalar API reference and the OpenAPI document", async () => {
+        const reference = await app.inject({ method: "GET", url: "/reference/" })
+        expect(reference.statusCode).toBe(200)
+        expect(reference.headers["content-type"]).toContain("text/html")
+        expect(reference.body).toContain("Scalar")
+
+        const specResponse = await app.inject({ method: "GET", url: "/reference/openapi.json" })
+        expect(specResponse.statusCode).toBe(200)
+        const servedSpec = specResponse.json()
+        expect(servedSpec.openapi).toBe("3.1.0")
+        expect(servedSpec.paths["/v1/orders"].post.operationId).toBe("createOrder")
+    })
+})
+
 describe("OpenAPI contract", () => {
     beforeAll(async () => {
         spec = await loadOpenApi()
@@ -276,7 +291,7 @@ describe("OpenAPI contract", () => {
             ).toBeTruthy()
         }
 
-        const ignoredPrefixes = ["/graphql", "/graphiql"]
+        const ignoredPrefixes = ["/graphql", "/graphiql", "/reference"]
         const registered = registeredRoutes(app)
             .filter((route) => route.method !== "head" && route.method !== "query")
             .filter(

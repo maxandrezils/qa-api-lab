@@ -1,5 +1,10 @@
+import { readFile } from "node:fs/promises"
+import scalarFastifyApiReference from "@scalar/fastify-api-reference"
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify"
 import mercurius from "mercurius"
+import { parse } from "yaml"
+
+const OPENAPI_SPEC_PATH = "openapi/catalog.yaml"
 
 export type Product = {
     id: string
@@ -215,6 +220,18 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
                 product: (_: unknown, args: { id: string }) =>
                     products.find((product) => product.id === args.id) ?? null,
             },
+        },
+    })
+
+    const openApiDocument = parse(await readFile(OPENAPI_SPEC_PATH, "utf8")) as Record<
+        string,
+        unknown
+    >
+    await app.register(scalarFastifyApiReference, {
+        routePrefix: "/reference",
+        configuration: {
+            content: openApiDocument,
+            pageTitle: "QA API Lab - API Reference",
         },
     })
 
