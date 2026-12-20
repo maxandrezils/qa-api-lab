@@ -153,9 +153,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       customerId: input.customerId,
       status
     };
+    const responseStatus = status === "authorized" ? 201 : 422;
     orders.set(order.id, order);
-    idempotencyStore.set(idempotencyKey, { body, status: 201, payload: order });
-    return reply.code(status === "authorized" ? 201 : 422).send({ data: order });
+    idempotencyStore.set(idempotencyKey, { body, status: responseStatus, payload: order });
+    return reply.code(responseStatus).send({ data: order });
   });
 
   app.register(mercurius, {

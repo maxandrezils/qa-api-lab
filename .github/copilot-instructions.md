@@ -5,19 +5,22 @@ TypeScript (ESM, run via `tsx`) Fastify REST + Mercurius GraphQL catalog API, te
 ## Commands
 
 ```bash
-npm install
-docker compose up -d wiremock   # payment mock on :8080 (needed for `npm run dev`, CI, and the Docker stack; unit tests start their own mock)
-npm run dev                     # tsx watch src/server.ts, port 3000
-npm run check                   # tsc --noEmit (the only "lint"/type gate)
-npm test                        # vitest run + JUnit at artifacts/test-results.xml
-npm run test:coverage           # vitest run --coverage (what CI runs)
-npm run report                  # generates artifacts/api-coverage.{json,html}
-npm run verify                  # check + test + report
+pnpm install
+docker compose up -d wiremock   # payment mock on :8080 (needed for `pnpm run dev`, CI, and the Docker stack; unit tests start their own mock)
+pnpm run dev                    # tsx watch src/server.ts, port 3000
+pnpm run check                  # tsc --noEmit (the only type gate)
+pnpm run lint:openapi           # Spectral lint of openapi/catalog.yaml
+pnpm test                       # vitest run + JUnit at artifacts/test-results.xml
+pnpm run test:coverage          # vitest run --coverage (what CI runs)
+pnpm run report                 # generates artifacts/api-coverage.{json,html}
+pnpm run verify                 # check + lint:openapi + test + report
 
-npx vitest run test/app.test.ts -t "returns healthy service metadata"   # single test
+pnpm exec vitest run test/app.test.ts -t "returns healthy service metadata"   # single test
 ```
 
-CI (`.github/workflows/api-tests.yml`): `npm ci`, start wiremock, `check`, `test:coverage`, `report`.
+CI (`.github/workflows/api-tests.yml`): `pnpm install --frozen-lockfile`, start wiremock, `check`, `lint:openapi`, `test:coverage`, `report`.
+
+Project docs live in `docs/` (architecture, testing-strategy, contract-testing, local-development). `test/helpers/openapi.ts` validates requests/responses against `openapi/catalog.yaml` with Ajv; when adding an endpoint, update the spec and the contract tests.
 
 ## Architecture
 

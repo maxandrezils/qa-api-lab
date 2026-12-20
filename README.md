@@ -6,7 +6,8 @@ A senior SDET portfolio project demonstrating contract, integration, and securit
 
 - Fastify REST and Mercurius GraphQL microservice
 - OpenAPI 3.1 request contract
-- AJV schema validation and Faker-generated test data
+- Hand-written request validation and Faker-generated test data
+- Bidirectional OpenAPI contract tests (request and response schemas) plus Spectral linting
 - Authorization, malformed input, replay, conflict, and rate-limit cases
 - Dockerized WireMock service virtualization
 - Vitest JUnit and coverage output
@@ -27,10 +28,12 @@ flowchart LR
 
 ## Run locally
 
+Requires [pnpm](https://pnpm.io/installation) (via Corepack: `corepack enable`).
+
 ```bash
-npm install
+pnpm install
 docker compose up -d
-npm run dev
+pnpm dev
 ```
 
 - REST health: `http://localhost:3000/health`
@@ -43,6 +46,7 @@ npm run dev
 ```bash
 pnpm run verify
 pnpm run test:coverage
+pnpm run lint:openapi
 ```
 
 Reports are written to:
@@ -51,6 +55,15 @@ Reports are written to:
 - `artifacts/api-coverage.html`
 - `artifacts/api-coverage.json`
 - `coverage/`
+
+## Documentation
+
+More detail lives in [docs/](docs/README.md):
+
+- [Architecture](docs/architecture.md)
+- [Testing strategy](docs/testing-strategy.md)
+- [API contract testing](docs/contract-testing.md)
+- [Local development](docs/local-development.md)
 
 ## Example order
 

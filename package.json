@@ -9,8 +9,9 @@
     "test": "vitest run --reporter=default --reporter=junit --outputFile.junit=artifacts/test-results.xml",
     "test:coverage": "vitest run --coverage",
     "report": "tsx scripts/generate-api-coverage.ts",
+    "lint:openapi": "spectral lint openapi/catalog.yaml",
     "check": "tsc --noEmit",
-    "verify": "npm run check && npm run test && npm run report"
+    "verify": "pnpm run check && pnpm run lint:openapi && pnpm run test && pnpm run report"
   },
   "dependencies": {
     "@faker-js/faker": "^10.2.0",
@@ -19,10 +20,13 @@
     "mercurius": "^16.6.0"
   },
   "devDependencies": {
+    "@stoplight/spectral-cli": "^6.17.1",
     "@types/node": "^24.10.1",
     "@vitest/coverage-v8": "^4.0.15",
+    "ajv": "^8.20.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.15"
+    "vitest": "^4.0.15",
+    "yaml": "^2.9.1"
   }
 }
