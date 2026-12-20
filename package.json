@@ -17,7 +17,6 @@
         "verify": "pnpm run check && pnpm run lint && pnpm run lint:openapi && pnpm run test && pnpm run report"
     },
     "dependencies": {
-        "@faker-js/faker": "^10.2.0",
         "@scalar/fastify-api-reference": "^1.89.0",
         "fastify": "^5.6.2",
         "graphql": "^16.12.0",
@@ -26,6 +25,7 @@
     },
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",
+        "@faker-js/faker": "^10.2.0",
         "@stoplight/spectral-cli": "^6.17.1",
         "@types/node": "^24.10.1",
         "@vitest/coverage-v8": "^4.0.15",
